@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 from scripts.icon_pack import embedded_script
+from scripts.offline_snapshot import fit_snapshot
 from scripts.snapshot_codec import encode, decode
 
 ROOT = Path(__file__).resolve().parent
@@ -33,10 +34,14 @@ if (WEB / "project-background.webp").exists():
         (WEB / "project-background.webp").read_bytes()).decode("ascii")
 template = template.replace("__PROJECT_ART__", art).replace("__PROJECT_BG__", background)
 snapshot = json.loads((ROOT / "data/snapshot.json").read_text())
-payload = encode(snapshot).replace("<", r"\u003c")
-assert decode(payload) == snapshot
+limit = json.loads((ROOT / "project.json").read_text()).get("max_html_bytes", 2_500_000)
+budget = limit - len(template.replace("__SNAPSHOT__", "").encode("utf-8"))
+view, payload = fit_snapshot(snapshot, budget, encode)
+assert decode(payload) == view
 result = template.replace("__SNAPSHOT__", payload)
 if any(x in result for x in ("/*APP*/", "/*STYLE*/", "/*LOADER*/", "/*MARKET_CAP*/",
                              "__PROJECT_ART__", "__PROJECT_BG__", "__BADGE_")):
     raise ValueError("Unresolved template marker")
-(ROOT / "index.html").write_text(result)
+temporary = ROOT / "index.html.tmp"
+temporary.write_text(result, encoding="utf-8")
+temporary.replace(ROOT / "index.html")
